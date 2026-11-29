@@ -852,6 +852,8 @@ fn non_ascii_text_run(bytes: &[u8]) -> usize {
 
 /// Length of the leading run of bytes in `bytes` that `pred` accepts.
 #[inline(always)]
+// `as_chunks::<16>()` parses non-ASCII text about 10% slower here.
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn leading_run(bytes: &[u8], pred: impl Fn(u8) -> bool) -> usize {
     // Whole blocks are checked without an early exit so the loop vectorizes;
     // the tail and the block that ended the run are scanned byte by byte.
