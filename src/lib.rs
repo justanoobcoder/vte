@@ -2133,4 +2133,54 @@ mod tests {
             assert_eq!(parser.is_idle(), *expected_is_idle);
         }
     }
+
+    #[test]
+    fn partial_utf8_split() {
+        // "źdźbło"
+        const INPUT: &[u8] = b"\xC5\xBAd\xC5\xBAb\xC5\x82o";
+
+        let mut dispatcher = Dispatcher::default();
+        let mut parser = Parser::new();
+        for b in INPUT {
+            parser.advance(&mut dispatcher, &[*b]);
+        }
+
+        assert_eq!(dispatcher.dispatched.len(), 6);
+        assert_eq!(dispatcher.dispatched[0], Sequence::Print('ź'));
+        assert_eq!(dispatcher.dispatched[1], Sequence::Print('d'));
+        assert_eq!(dispatcher.dispatched[2], Sequence::Print('ź'));
+        assert_eq!(dispatcher.dispatched[3], Sequence::Print('b'));
+        assert_eq!(dispatcher.dispatched[4], Sequence::Print('ł'));
+        assert_eq!(dispatcher.dispatched[5], Sequence::Print('o'));
+    }
+
+    #[test]
+    fn partial_utf8_c1_split() {
+        const INPUT: &[u8] = b"\xC2\x8D";
+
+        let mut dispatcher = Dispatcher::default();
+        let mut parser = Parser::new();
+        for b in INPUT {
+            parser.advance(&mut dispatcher, &[*b]);
+        }
+
+        assert_eq!(dispatcher.dispatched.len(), 1);
+        assert_eq!(dispatcher.dispatched[0], Sequence::Execute(b'\x8D'));
+    }
+
+    #[test]
+    fn partial_utf8_c1_sandwich() {
+        const INPUT: &[u8] = b"\xC2\x8D\xC2a";
+
+        let mut dispatcher = Dispatcher::default();
+        let mut parser = Parser::new();
+        for b in INPUT {
+            parser.advance(&mut dispatcher, &[*b]);
+        }
+
+        assert_eq!(dispatcher.dispatched.len(), 3);
+        assert_eq!(dispatcher.dispatched[0], Sequence::Execute(b'\x8D'));
+        assert_eq!(dispatcher.dispatched[1], Sequence::Print('�'));
+        assert_eq!(dispatcher.dispatched[2], Sequence::Print('a'));
+    }
 }
