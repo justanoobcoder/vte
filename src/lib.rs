@@ -457,7 +457,13 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
                         return;
                     }
                 }
-                self.action_osc_put_param()
+                // The last param keeps the rest of the string, separators
+                // included, so that text with many `;` isn't cut short.
+                if self.osc_num_params == MAX_OSC_PARAMS - 1 {
+                    self.action_osc_put(byte)
+                } else {
+                    self.action_osc_put_param()
+                }
             },
             _ => self.action_osc_put(byte),
         }
@@ -554,9 +560,6 @@ impl<const OSC_RAW_BUF_SIZE: usize> Parser<OSC_RAW_BUF_SIZE> {
         match param_idx {
             // First param is special - 0 to current byte index.
             0 => self.osc_params[param_idx] = (0, idx),
-
-            // Only process up to MAX_OSC_PARAMS.
-            MAX_OSC_PARAMS => return,
 
             // All other params depend on previous indexing.
             _ => {
@@ -1121,7 +1124,32 @@ mod tests {
         match &dispatcher.dispatched[0] {
             Sequence::Osc(params, _) => {
                 assert_eq!(params.len(), MAX_OSC_PARAMS);
-                assert!(params.iter().all(Vec::is_empty));
+                assert!(params[..MAX_OSC_PARAMS - 1].iter().all(Vec::is_empty));
+                let rest = params::MAX_PARAMS + 1 - (MAX_OSC_PARAMS - 1);
+                assert_eq!(params[MAX_OSC_PARAMS - 1], ";".repeat(rest).into_bytes());
+            },
+            _ => panic!("expected osc sequence"),
+        }
+    }
+
+    #[test]
+    fn osc_last_param_keeps_the_rest() {
+        let fields: Vec<String> = (0..20).map(|i| i.to_string()).collect();
+        let input = format!("\x1b]{}\x07", fields.join(";")).into_bytes();
+        let mut dispatcher = Dispatcher::default();
+        let mut parser = Parser::new();
+
+        parser.advance(&mut dispatcher, &input);
+
+        assert_eq!(dispatcher.dispatched.len(), 1);
+        match &dispatcher.dispatched[0] {
+            Sequence::Osc(params, _) => {
+                assert_eq!(params.len(), MAX_OSC_PARAMS);
+                for (param, field) in params.iter().zip(&fields[..MAX_OSC_PARAMS - 1]) {
+                    assert_eq!(param, field.as_bytes());
+                }
+                let rest = fields[MAX_OSC_PARAMS - 1..].join(";");
+                assert_eq!(params[MAX_OSC_PARAMS - 1], rest.into_bytes());
             },
             _ => panic!("expected osc sequence"),
         }
